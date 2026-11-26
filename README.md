@@ -1,4 +1,4 @@
-# Miniestufa Inteligente IoT — App Flutter
+# Miniestufa Inteligente IoT — Beyond-the-garden
 
 Aplicativo móvel em **Flutter** para monitoramento e controle remoto de uma miniestufa conectada via **ESP32** e **Firebase/Supabase** em tempo real[cite: 1, 2].
 
