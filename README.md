@@ -1,17 +1,15 @@
-# beyondtgarden
+# Miniestufa Inteligente IoT — App Flutter
 
-A new Flutter project.
+Aplicativo móvel em **Flutter** para monitoramento e controle remoto de uma miniestufa conectada via **ESP32** e **Firebase/Supabase** em tempo real[cite: 1, 2].
 
-## Getting Started
+## Funcionalidades principais
 
-This project is a starting point for a Flutter application.
+* **Dashboard em tempo real:** exibe temperatura, umidade do ar, umidade do solo, luminosidade e estado dos atuadores
+* **Controle manual:** alterna entre modos manual e automático, aciona bomba d'água e cooler, e ajusta a janela (0° a 180°) via *slider*
+* **Funções especiais:** Irrigação Rápida, Ventilação Máxima e Modo Econômico/Noturno
+* **Comando por voz:** converte voz em texto para disparar ações rápidas (ex.: ligar/desligar bomba, abrir janela, trocar modo)
+* **Perfis e automação:** permite escolher perfis de cultivo ou definir limites de temperatura e umidade do solo para operação autônoma[cite: 1, 2, 3, 4]
 
-A few resources to get you started if this is your first Flutter project:
+## Arquitetura
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+O app lê a telemetria enviada pelo **ESP32** e escreve comandos e parâmetros no **Firebase/Supabase**, mantendo a estufa operando localmente mesmo se a conexão cair[cite: 1, 2]. Usando o modelo MVVM
