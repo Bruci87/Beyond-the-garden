@@ -12,4 +12,4 @@ Aplicativo móvel em **Flutter** para monitoramento e controle remoto de uma min
 
 ## Arquitetura
 
-O app lê a telemetria enviada pelo **ESP32** e escreve comandos e parâmetros no **Firebase/Supabase**, mantendo a estufa operando localmente mesmo se a conexão cair[cite: 1, 2]. Usando o modelo MVVM
+O app lê os dados  enviada pelo **ESP32** e escreve comandos e parâmetros no **Firebase/Supabase**, mantendo a estufa operando localmente mesmo se a conexão cair[cite: 1, 2]. Usando o modelo MVVM
