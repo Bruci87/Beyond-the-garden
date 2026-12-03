@@ -1,42 +1,46 @@
-import 'package:beyondtgarden/core/services/firestore_service.dart';
+import 'package:beyondtgarden/core/constants/db_keys.dart';
+import 'package:beyondtgarden/core/services/supabase_service.dart';
 import '../model/estufa_model.dart';
 
 class EstufaRepository {
-  final FirestoreService _firestoreService;
-  final String collection;
-  final String docId;
+  final SupabaseService _service;
+  final String estufaId;
 
   EstufaRepository({
-    FirestoreService? firestoreService,
-    this.collection = 'estufas',
-    this.docId = 'default',
-  }) : _firestoreService = firestoreService ?? FirestoreService();
+    SupabaseService? service,
+    this.estufaId = DbKeys.estufaId,
+  }) : _service = service ?? SupabaseService();
 
   Stream<EstufaModel?> watchEstufa() {
-    return _firestoreService.streamDocument(collection, docId).map((data) {
-      if (data == null) return null;
-      return EstufaModel.fromMap(data);
-    });
+    return _service.streamRow(DbKeys.estufaTable, estufaId).map(
+          (row) => row == null ? null : EstufaModel.fromMap(row),
+        );
   }
 
   Future<EstufaModel?> getEstufa() async {
-    final data = await _firestoreService.getDocument(collection, docId);
-    if (data == null) return null;
-    return EstufaModel.fromMap(data);
+    final row = await _service.getRow(DbKeys.estufaTable, estufaId);
+    return row == null ? null : EstufaModel.fromMap(row);
   }
 
-  Future<void> atualizarAtuadores({
-    bool? irrigacaoAtiva,
-    bool? ventilacaoAtiva,
-    bool? luzAtiva,
-  }) async {
-    final payload = <String, dynamic>{
-      if (irrigacaoAtiva != null) 'irrigacao_ativa': irrigacaoAtiva,
-      if (ventilacaoAtiva != null) 'ventilacao_ativa': ventilacaoAtiva,
-      if (luzAtiva != null) 'luz_ativa': luzAtiva,
-    };
-    if (payload.isEmpty) return;
+  Future<void> definirModoOperacao(String modo) =>
+      _enviar({DbKeys.modoOperacao: modo});
 
-    await _firestoreService.updateDocument(collection, docId, payload);
-  }
+  Future<void> definirBomba(bool ligada) => _enviar({DbKeys.bomba: ligada});
+
+  Future<void> definirCooler(bool ligado) => _enviar({DbKeys.cooler: ligado});
+
+  Future<void> definirAnguloJanela(int angulo) =>
+      _enviar({DbKeys.anguloJanela: angulo.clamp(0, 180)});
+
+  Future<void> definirIrrigacaoRapida(bool ativa) =>
+      _enviar({DbKeys.irrigacaoRapida: ativa});
+
+  Future<void> definirVentilacaoMaxima(bool ativa) =>
+      _enviar({DbKeys.ventilacaoMaxima: ativa});
+
+  Future<void> definirModoEconomico(bool ativo) =>
+      _enviar({DbKeys.modoEconomico: ativo});
+
+  Future<void> _enviar(Map<String, dynamic> data) =>
+      _service.updateRow(DbKeys.estufaTable, estufaId, data);
 }

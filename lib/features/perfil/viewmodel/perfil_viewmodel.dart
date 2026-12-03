@@ -23,24 +23,12 @@ class PerfilViewModel extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
 
   void _listenPerfil() {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-
     _subscription?.cancel();
     _subscription = _repository.watchPerfilCultivo().listen(
-          (data) {
-        _perfil = data ??
-            const PerfilCultivoModel(
-              nomeCultivo: 'Cultivo Padrão',
-              temperaturaIdeal: 24.0,
-              umidadeArIdeal: 65.0,
-              umidadeSoloIdeal: 60.0,
-              luminosidadeIdeal: 650.0,
-              modoAutomatico: true,
-            );
+      (data) {
+        _perfil = data;
         _isLoading = false;
-        _errorMessage = null;
+        _errorMessage = data == null ? 'Estufa não encontrada no Supabase.' : null;
         notifyListeners();
       },
       onError: (error) {
@@ -51,13 +39,11 @@ class PerfilViewModel extends ChangeNotifier {
     );
   }
 
-  Future<void> salvarPerfil({
+  /// Envia o perfil/limites e coloca a estufa em modo automático.
+  Future<bool> salvarEAtivarAutomatico({
     required String nomeCultivo,
-    required double temperaturaIdeal,
-    required double umidadeArIdeal,
-    required double umidadeSoloIdeal,
-    required double luminosidadeIdeal,
-    required bool modoAutomatico,
+    required double limiteUmidadeSoloMin,
+    required double limiteTemperaturaMax,
   }) async {
     _isSaving = true;
     _errorMessage = null;
@@ -65,19 +51,19 @@ class PerfilViewModel extends ChangeNotifier {
 
     final novoPerfil = PerfilCultivoModel(
       nomeCultivo:
-      nomeCultivo.trim().isEmpty ? 'Cultivo Padrão' : nomeCultivo.trim(),
-      temperaturaIdeal: temperaturaIdeal,
-      umidadeArIdeal: umidadeArIdeal,
-      umidadeSoloIdeal: umidadeSoloIdeal,
-      luminosidadeIdeal: luminosidadeIdeal,
-      modoAutomatico: modoAutomatico,
+          nomeCultivo.trim().isEmpty ? 'Personalizado' : nomeCultivo.trim(),
+      limiteUmidadeSoloMin: limiteUmidadeSoloMin,
+      limiteTemperaturaMax: limiteTemperaturaMax,
+      modoAutomatico: true,
     );
 
     try {
       await _repository.salvarPerfilCultivo(novoPerfil);
       _perfil = novoPerfil;
+      return true;
     } catch (e) {
-      _errorMessage = 'Erro ao guardar perfil: $e';
+      _errorMessage = 'Erro ao salvar perfil: $e';
+      return false;
     } finally {
       _isSaving = false;
       notifyListeners();
@@ -86,14 +72,15 @@ class PerfilViewModel extends ChangeNotifier {
 
   Future<void> toggleModoAutomatico(bool valor) async {
     final atual = _perfil;
-    if (atual == null) return;
-
-    _perfil = atual.copyWith(modoAutomatico: valor);
-    notifyListeners();
+    if (atual != null) {
+      _perfil = atual.copyWith(modoAutomatico: valor);
+      notifyListeners();
+    }
 
     try {
       await _repository.atualizarModoAutomatico(valor);
     } catch (e) {
+      _perfil = atual;
       _errorMessage = 'Erro ao atualizar modo automático: $e';
       notifyListeners();
     }
