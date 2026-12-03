@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../model/perfil_cultivo_model.dart';
+import '../viewmodel/perfil_viewmodel.dart';
 
 class PerfilCultivoPreset {
   final String id;
@@ -73,16 +76,48 @@ class _PerfilViewState extends State<PerfilView> {
   String _perfilSelecionadoId = 'hortalicas';
   double _limiteUmidadeSoloMin = 55;
   double _limiteTemperaturaMax = 26;
-  bool _sincronizado = true;
-  bool _salvando = false;
+  bool _inicializado = false;
   bool _ativadoSucesso = false;
+
+  PerfilCultivoPreset get _presetSelecionado =>
+      _perfis.firstWhere((p) => p.id == _perfilSelecionadoId);
+
+  /// Preenche a tela com o perfil que está no Supabase (só na primeira carga).
+  void _carregarDoRemoto(PerfilCultivoModel remoto) {
+    _inicializado = true;
+    _limiteUmidadeSoloMin = remoto.limiteUmidadeSoloMin.clamp(15, 85).toDouble();
+    _limiteTemperaturaMax = remoto.limiteTemperaturaMax.clamp(18, 38).toDouble();
+
+    final preset = _perfis.where(
+      (p) =>
+          p.nome == remoto.nomeCultivo &&
+          p.umidadeSoloMin == _limiteUmidadeSoloMin.round() &&
+          p.temperaturaMax == _limiteTemperaturaMax.round(),
+    );
+    if (preset.isNotEmpty) {
+      _perfilSelecionadoId = preset.first.id;
+    } else {
+      _perfilSelecionadoId = 'personalizado';
+      final custom = _perfis.firstWhere((p) => p.id == 'personalizado');
+      custom.umidadeSoloMin = _limiteUmidadeSoloMin.round();
+      custom.temperaturaMax = _limiteTemperaturaMax.round();
+    }
+  }
+
+  /// A tela bate com o que está salvo e o modo automático está ligado?
+  bool _estaSincronizado(PerfilCultivoModel? remoto) {
+    if (remoto == null) return false;
+    return remoto.modoAutomatico &&
+        remoto.nomeCultivo == _presetSelecionado.nome &&
+        remoto.limiteUmidadeSoloMin.round() == _limiteUmidadeSoloMin.round() &&
+        remoto.limiteTemperaturaMax.round() == _limiteTemperaturaMax.round();
+  }
 
   void _selecionarPerfil(PerfilCultivoPreset perfil) {
     setState(() {
       _perfilSelecionadoId = perfil.id;
       _limiteUmidadeSoloMin = perfil.umidadeSoloMin.toDouble();
       _limiteTemperaturaMax = perfil.temperaturaMax.toDouble();
-      _sincronizado = false;
       _ativadoSucesso = false;
     });
   }
@@ -101,26 +136,29 @@ class _PerfilViewState extends State<PerfilView> {
       custom.umidadeSoloMin = _limiteUmidadeSoloMin.round();
       custom.temperaturaMax = _limiteTemperaturaMax.round();
 
-      _sincronizado = false;
       _ativadoSucesso = false;
     });
   }
 
-  Future<void> _salvarEAtivarAutomatico() async {
-    if (_salvando) return;
-    setState(() {
-      _salvando = true;
-      _ativadoSucesso = false;
-    });
+  Future<void> _salvarEAtivarAutomatico(PerfilViewModel vm) async {
+    if (vm.isSaving) return;
+    setState(() => _ativadoSucesso = false);
 
-    await Future.delayed(const Duration(milliseconds: 450));
+    final ok = await vm.salvarEAtivarAutomatico(
+      nomeCultivo: _presetSelecionado.nome,
+      limiteUmidadeSoloMin: _limiteUmidadeSoloMin.roundToDouble(),
+      limiteTemperaturaMax: _limiteTemperaturaMax.roundToDouble(),
+    );
     if (!mounted) return;
 
-    setState(() {
-      _salvando = false;
-      _sincronizado = true;
-      _ativadoSucesso = true;
-    });
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(vm.errorMessage ?? 'Erro ao salvar perfil.')),
+      );
+      return;
+    }
+
+    setState(() => _ativadoSucesso = true);
 
     await Future.delayed(const Duration(milliseconds: 1800));
     if (!mounted) return;
@@ -132,6 +170,10 @@ class _PerfilViewState extends State<PerfilView> {
 
   @override
   Widget build(BuildContext context) {
+    final vm = context.watch<PerfilViewModel>();
+    final remoto = vm.perfil;
+    if (!_inicializado && remoto != null) _carregarDoRemoto(remoto);
+
     return Scaffold(
       backgroundColor: _surface,
       appBar: AppBar(
@@ -147,10 +189,20 @@ class _PerfilViewState extends State<PerfilView> {
           ),
         ),
       ),
-      body: ListView(
+      body: vm.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
         children: [
-          _buildHeaderStatus(),
+          if (remoto == null && vm.errorMessage != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                vm.errorMessage!,
+                style: const TextStyle(color: Color(0xFFB3261E)),
+              ),
+            ),
+          _buildHeaderStatus(remoto),
           const SizedBox(height: 18),
           _buildSecaoPerfis(),
           const SizedBox(height: 20),
@@ -158,30 +210,32 @@ class _PerfilViewState extends State<PerfilView> {
           const SizedBox(height: 20),
           _buildResumoAutomatico(),
           const SizedBox(height: 20),
-          _buildBotaoSalvar(),
+          _buildBotaoSalvar(vm),
         ],
       ),
     );
   }
 
-  Widget _buildHeaderStatus() {
+  Widget _buildHeaderStatus(PerfilCultivoModel? remoto) {
+    final automatico = remoto?.modoAutomatico ?? false;
+    final sincronizado = _estaSincronizado(remoto);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(
-            color: _secondaryContainer,
+            color: automatico ? _secondaryContainer : _surfaceLow,
             borderRadius: BorderRadius.circular(999),
           ),
-          child: const Row(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.circle, size: 8, color: _primary),
-              SizedBox(width: 6),
+              Icon(Icons.circle, size: 8, color: automatico ? _primary : _onSurfaceVariant),
+              const SizedBox(width: 6),
               Text(
-                'Modo Automático',
-                style: TextStyle(
+                automatico ? 'Modo Automático' : 'Modo Manual',
+                style: const TextStyle(
                   color: _onSecondaryContainer,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
@@ -200,13 +254,13 @@ class _PerfilViewState extends State<PerfilView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                _sincronizado ? Icons.cloud_done : Icons.sync,
+                sincronizado ? Icons.cloud_done : Icons.sync,
                 size: 16,
-                color: _sincronizado ? _primary : _tertiary,
+                color: sincronizado ? _primary : _tertiary,
               ),
               const SizedBox(width: 4),
               Text(
-                _sincronizado ? 'Sincronizado' : 'Alterações pendentes',
+                sincronizado ? 'Sincronizado' : 'Alterações pendentes',
                 style: const TextStyle(
                   color: _onSurfaceVariant,
                   fontSize: 11,
@@ -545,8 +599,8 @@ class _PerfilViewState extends State<PerfilView> {
     );
   }
 
-  Widget _buildBotaoSalvar() {
-    final textoBotao = _salvando
+  Widget _buildBotaoSalvar(PerfilViewModel vm) {
+    final textoBotao = vm.isSaving
         ? 'Sincronizando...'
         : _ativadoSucesso
         ? 'Modo Automático Ativo!'
@@ -555,7 +609,7 @@ class _PerfilViewState extends State<PerfilView> {
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton.icon(
-        onPressed: _salvarEAtivarAutomatico,
+        onPressed: vm.isSaving ? null : () => _salvarEAtivarAutomatico(vm),
         icon: const Icon(Icons.autorenew, size: 20),
         label: Text(
           textoBotao,

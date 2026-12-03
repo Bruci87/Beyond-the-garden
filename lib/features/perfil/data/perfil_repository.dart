@@ -1,39 +1,34 @@
-import 'package:beyondtgarden/core/services/firestore_service.dart';
+import 'package:beyondtgarden/core/constants/db_keys.dart';
+import 'package:beyondtgarden/core/services/supabase_service.dart';
 import '../model/perfil_cultivo_model.dart';
 
 class PerfilRepository {
-  final FirestoreService _firestoreService;
-  final String collection;
-  final String docId;
+  final SupabaseService _service;
+  final String estufaId;
 
   PerfilRepository({
-    FirestoreService? firestoreService,
-    this.collection = 'perfis_cultivo',
-    this.docId = 'default',
-  }) : _firestoreService = firestoreService ?? FirestoreService();
+    SupabaseService? service,
+    this.estufaId = DbKeys.estufaId,
+  }) : _service = service ?? SupabaseService();
 
   Stream<PerfilCultivoModel?> watchPerfilCultivo() {
-    return _firestoreService.streamDocument(collection, docId).map((data) {
-      if (data == null) return null;
-      return PerfilCultivoModel.fromMap(Map<String, dynamic>.from(data));
-    });
+    return _service.streamRow(DbKeys.estufaTable, estufaId).map(
+          (row) => row == null ? null : PerfilCultivoModel.fromMap(row),
+        );
   }
 
   Future<PerfilCultivoModel?> getPerfilCultivo() async {
-    final data = await _firestoreService.getDocument(collection, docId);
-    if (data == null) return null;
-    return PerfilCultivoModel.fromMap(Map<String, dynamic>.from(data));
+    final row = await _service.getRow(DbKeys.estufaTable, estufaId);
+    return row == null ? null : PerfilCultivoModel.fromMap(row);
   }
 
-  Future<void> salvarPerfilCultivo(PerfilCultivoModel perfil) async {
-    await _firestoreService.updateDocument(collection, docId, perfil.toMap());
+  Future<void> salvarPerfilCultivo(PerfilCultivoModel perfil) {
+    return _service.updateRow(DbKeys.estufaTable, estufaId, perfil.toMap());
   }
 
-  Future<void> atualizarModoAutomatico(bool ativo) async {
-    await _firestoreService.updateDocument(
-      collection,
-      docId,
-      {'modo_automatico': ativo},
-    );
+  Future<void> atualizarModoAutomatico(bool ativo) {
+    return _service.updateRow(DbKeys.estufaTable, estufaId, {
+      DbKeys.modoOperacao: ativo ? DbKeys.modoAutomatico : DbKeys.modoManual,
+    });
   }
 }

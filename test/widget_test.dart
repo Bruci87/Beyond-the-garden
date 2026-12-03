@@ -1,30 +1,53 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:beyondtgarden/features/estufa/viewmodel/comando_voz.dart';
 
-import 'package:beyondtgarden/main.dart';
+AcaoVoz? acao(String texto) => InterpretadorComandoVoz.interpretar(texto)?.acao;
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('InterpretadorComandoVoz', () {
+    test('bomba: ligar e desligar (desligar contém "ligar")', () {
+      expect(acao('Ligar bomba'), AcaoVoz.ligarBomba);
+      expect(acao('liga a bomba'), AcaoVoz.ligarBomba);
+      expect(acao('Desligar bomba'), AcaoVoz.desligarBomba);
+      expect(acao('desliga a bomba de água'), AcaoVoz.desligarBomba);
+    });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    test('cooler e ventilação máxima são comandos diferentes', () {
+      expect(acao('ligar cooler'), AcaoVoz.ligarCooler);
+      expect(acao('desligar o cooler'), AcaoVoz.desligarCooler);
+      expect(acao('Ativar ventilação'), AcaoVoz.ativarVentilacao);
+      expect(acao('desativar ventilação'), AcaoVoz.desativarVentilacao);
+    });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    test('janela', () {
+      expect(acao('Abrir janela'), AcaoVoz.abrirJanela);
+      expect(acao('fecha a janela'), AcaoVoz.fecharJanela);
+      expect(acao('janela'), isNull);
+    });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    test('funções especiais e modos, com ou sem acento', () {
+      expect(acao('Irrigação rápida'), AcaoVoz.irrigacaoRapida);
+      expect(acao('pulso de agua'), AcaoVoz.irrigacaoRapida);
+      expect(acao('Modo econômico'), AcaoVoz.ativarModoEconomico);
+      expect(acao('desativar modo noturno'), AcaoVoz.desativarModoEconomico);
+      expect(acao('Modo automático'), AcaoVoz.modoAutomatico);
+      expect(acao('modo automatico'), AcaoVoz.modoAutomatico);
+      expect(acao('Modo manual'), AcaoVoz.modoManual);
+    });
+
+    test('comandos manuais exigem modo manual', () {
+      expect(InterpretadorComandoVoz.interpretar('ligar bomba')!.exigeModoManual, isTrue);
+      expect(InterpretadorComandoVoz.interpretar('irrigação rápida')!.exigeModoManual, isFalse);
+    });
+
+    test('texto desconhecido retorna null', () {
+      expect(acao('bom dia'), isNull);
+    });
+
+    test('todos os exemplos da tela são reconhecidos', () {
+      for (final exemplo in InterpretadorComandoVoz.exemplos) {
+        expect(acao(exemplo), isNotNull, reason: exemplo);
+      }
+    });
   });
 }

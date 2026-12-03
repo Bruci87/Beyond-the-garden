@@ -1,4 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../model/estufa_model.dart';
+import '../viewmodel/comando_voz.dart';
+import '../viewmodel/estufa_viewmodel.dart';
 
 class EstufaView extends StatefulWidget {
   const EstufaView({super.key});
@@ -8,22 +13,37 @@ class EstufaView extends StatefulWidget {
 }
 
 class _EstufaViewState extends State<EstufaView> {
-  // Estados locais provisórios para testar a UI antes de ligar ao ViewModel
-  bool _modoManual = true;
-  String _perfilAtivo = 'Manjericão Genovês';
-  bool _bombaLigada = false;
-  bool _coolerLigado = true;
-  double _anguloJanela = 90;
-  bool _irrigacaoRapida = false;
-  bool _ventilacaoMaxima = false;
-  bool _modoEconomico = false;
-
   static const Color _verdePrincipal = Color(0xFF0B6E4F);
   static const Color _verdeSuave = Color(0xFFE6F4EE);
   static const Color _fundoTela = Color(0xFFF6F8F7);
+  static const Color _alerta = Color(0xFFB3261E);
+  static const Color _alertaSuave = Color(0xFFFDECEA);
+
+  /// Sem telemetria por mais que isso = ESP32 considerado offline.
+  static const Duration _limiteOffline = Duration(seconds: 60);
+
+  // Redesenha periodicamente para atualizar "há X s" e o status de conexão.
+  Timer? _relogio;
+
+  @override
+  void initState() {
+    super.initState();
+    _relogio = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _relogio?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final vm = context.watch<EstufaViewModel>();
+    final estufa = vm.estufa;
+
     return Scaffold(
       backgroundColor: _fundoTela,
       appBar: AppBar(
@@ -34,25 +54,125 @@ class _EstufaViewState extends State<EstufaView> {
           style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: vm.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : estufa == null
+              ? _buildErroCentral(vm.errorMessage ?? 'Sem dados da estufa.')
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    if (vm.errorMessage != null) ...[
+                      _buildAvisoErro(vm),
+                      const SizedBox(height: 12),
+                    ],
+                    ..._buildAlertas(estufa),
+                    _buildCabecalhoModoPerfil(vm, estufa),
+                    const SizedBox(height: 20),
+                    _buildSecaoTelemetria(estufa),
+                    const SizedBox(height: 20),
+                    _buildSecaoAtuadores(vm, estufa),
+                    const SizedBox(height: 20),
+                    _buildSecaoFuncoesEspeciais(vm, estufa),
+                    const SizedBox(height: 20),
+                    _buildCardComandoVoz(vm),
+                    const SizedBox(height: 16),
+                  ],
+                ),
+    );
+  }
+
+  Widget _buildErroCentral(String mensagem) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.cloud_off, size: 48, color: Colors.grey),
+            const SizedBox(height: 12),
+            Text(mensagem, textAlign: TextAlign.center),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAvisoErro(EstufaViewModel vm) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      decoration: BoxDecoration(
+        color: _alertaSuave,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
         children: [
-          _buildCabecalhoModoPerfil(),
-          const SizedBox(height: 20),
-          _buildSecaoTelemetria(),
-          const SizedBox(height: 20),
-          _buildSecaoAtuadores(),
-          const SizedBox(height: 20),
-          _buildSecaoFuncoesEspeciais(),
-          const SizedBox(height: 20),
-          _buildCardComandoVoz(),
-          const SizedBox(height: 16),
+          const Icon(Icons.error_outline, color: _alerta, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              vm.errorMessage!,
+              style: const TextStyle(color: _alerta, fontSize: 12),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close, size: 18),
+            color: _alerta,
+            onPressed: vm.limparErro,
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildCabecalhoModoPerfil() {
+  List<Widget> _buildAlertas(EstufaModel e) {
+    final alertas = <String>[
+      if (e.alertaReservatorioVazio) 'Reservatório de água vazio',
+      if (e.falhaSensor) 'Falha em um dos sensores',
+    ];
+    return [
+      for (final texto in alertas) ...[
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: _alertaSuave,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: _alerta),
+              const SizedBox(width: 8),
+              Text(
+                texto,
+                style: const TextStyle(
+                  color: _alerta,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    ];
+  }
+
+  bool _online(EstufaModel e) {
+    final ts = e.ultimaAtualizacao;
+    return ts != null && DateTime.now().difference(ts) < _limiteOffline;
+  }
+
+  String _tempoDesde(DateTime? ts) {
+    if (ts == null) return 'Sem dados';
+    final d = DateTime.now().difference(ts);
+    if (d.inSeconds < 10) return 'Agora';
+    if (d.inMinutes < 1) return 'Há ${d.inSeconds} s';
+    if (d.inHours < 1) return 'Há ${d.inMinutes} min';
+    if (d.inDays < 1) return 'Há ${d.inHours} h';
+    return 'Há ${d.inDays} dia(s)';
+  }
+
+  Widget _buildCabecalhoModoPerfil(EstufaViewModel vm, EstufaModel e) {
+    final online = _online(e);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -68,21 +188,21 @@ class _EstufaViewState extends State<EstufaView> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: _verdeSuave,
+                  color: online ? _verdeSuave : const Color(0xFFF1F3F5),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Text(
-                  '● Conectado',
+                child: Text(
+                  online ? '● Conectado' : '● Estufa offline',
                   style: TextStyle(
-                    color: _verdePrincipal,
+                    color: online ? _verdePrincipal : Colors.black54,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
                 ),
               ),
-              const Text(
-                'Telemetria ativa',
-                style: TextStyle(color: Colors.grey, fontSize: 12),
+              Text(
+                'Atualizado: ${_tempoDesde(e.ultimaAtualizacao)}',
+                style: const TextStyle(color: Colors.grey, fontSize: 12),
               ),
             ],
           ),
@@ -93,8 +213,8 @@ class _EstufaViewState extends State<EstufaView> {
                 child: _BotaoModo(
                   label: 'Modo Automático',
                   icon: Icons.autorenew,
-                  selecionado: !_modoManual,
-                  onTap: () => setState(() => _modoManual = false),
+                  selecionado: e.isAutomatico,
+                  onTap: () => vm.definirModoManual(false),
                 ),
               ),
               const SizedBox(width: 8),
@@ -102,8 +222,8 @@ class _EstufaViewState extends State<EstufaView> {
                 child: _BotaoModo(
                   label: 'Modo Manual',
                   icon: Icons.touch_app,
-                  selecionado: _modoManual,
-                  onTap: () => setState(() => _modoManual = true),
+                  selecionado: e.isManual,
+                  onTap: () => vm.definirModoManual(true),
                 ),
               ),
             ],
@@ -129,11 +249,17 @@ class _EstufaViewState extends State<EstufaView> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Perfil ativo: $_perfilAtivo',
+                  'Perfil ativo: ${e.perfilAtivo ?? 'nenhum'}',
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
                   ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Solo ≥ ${e.limiteUmidadeSoloMin.round()}% • '
+                  'Temp ≤ ${e.limiteTemperaturaMax.round()}°C',
+                  style: const TextStyle(fontSize: 12, color: Colors.black54),
                 ),
               ],
             ),
@@ -143,18 +269,27 @@ class _EstufaViewState extends State<EstufaView> {
     );
   }
 
-  Widget _buildSecaoTelemetria() {
+  String _fmt(double? v, String unidade, {int casas = 0}) =>
+      v == null ? '-- $unidade' : '${v.toStringAsFixed(casas)} $unidade';
+
+  Widget _buildSecaoTelemetria(EstufaModel e) {
+    final temp = e.temperaturaAtual;
+    final solo = e.umidadeSoloAtual;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Row(
+        Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
+            const Text(
               'Telemetria em Tempo Real',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
-            Text('Agora', style: TextStyle(color: Colors.grey, fontSize: 12)),
+            Text(
+              _tempoDesde(e.ultimaAtualizacao),
+              style: const TextStyle(color: Colors.grey, fontSize: 12),
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -165,29 +300,35 @@ class _EstufaViewState extends State<EstufaView> {
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,
           childAspectRatio: 1.25,
-          children: const [
+          children: [
             _CardSensor(
               titulo: 'Temperatura ambiente',
-              valor: '24.5 °C',
-              badge: 'Ideal',
+              valor: _fmt(temp, '°C', casas: 1),
+              badge: temp == null
+                  ? null
+                  : temp > e.limiteTemperaturaMax
+                      ? 'Acima do limite'
+                      : 'Ideal',
               icon: Icons.thermostat,
             ),
             _CardSensor(
               titulo: 'Umidade do ar',
-              valor: '68 %',
-              badge: 'Normal',
+              valor: _fmt(e.umidadeArAtual, '%'),
               icon: Icons.water_drop_outlined,
             ),
             _CardSensor(
               titulo: 'Umidade do solo',
-              valor: '54 %',
-              badge: 'Adequada',
+              valor: _fmt(solo, '%'),
+              badge: solo == null
+                  ? null
+                  : solo < e.limiteUmidadeSoloMin
+                      ? 'Seco'
+                      : 'Adequada',
               icon: Icons.water_drop,
             ),
             _CardSensor(
               titulo: 'Luminosidade',
-              valor: '12.400 lux',
-              badge: 'Alta',
+              valor: _fmt(e.luminosidadeAtual, '%'),
               icon: Icons.wb_sunny_outlined,
             ),
           ],
@@ -196,7 +337,8 @@ class _EstufaViewState extends State<EstufaView> {
     );
   }
 
-  Widget _buildSecaoAtuadores() {
+  Widget _buildSecaoAtuadores(EstufaViewModel vm, EstufaModel e) {
+    final manual = e.isManual;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -220,7 +362,7 @@ class _EstufaViewState extends State<EstufaView> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  _modoManual ? 'Ativo' : 'Auto',
+                  manual ? 'Ativo' : 'Auto',
                   style: const TextStyle(
                     color: _verdePrincipal,
                     fontSize: 12,
@@ -230,26 +372,31 @@ class _EstufaViewState extends State<EstufaView> {
               ),
             ],
           ),
+          if (!manual)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'No modo automático o ESP32 controla os atuadores. '
+                'Mude para o modo manual para acioná-los.',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ),
           const SizedBox(height: 12),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Bomba de água', style: TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(_bombaLigada ? 'Ligado' : 'Desligado'),
-            value: _bombaLigada,
+            subtitle: Text(e.bomba ? 'Ligado' : 'Desligado'),
+            value: e.bomba,
             activeColor: _verdePrincipal,
-            onChanged: _modoManual
-                ? (val) => setState(() => _bombaLigada = val)
-                : null,
+            onChanged: manual ? vm.toggleBomba : null,
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Cooler', style: TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(_coolerLigado ? 'Ligado' : 'Desligado'),
-            value: _coolerLigado,
+            subtitle: Text(e.cooler ? 'Ligado' : 'Desligado'),
+            value: e.cooler,
             activeColor: _verdePrincipal,
-            onChanged: _modoManual
-                ? (val) => setState(() => _coolerLigado = val)
-                : null,
+            onChanged: manual ? vm.toggleCooler : null,
           ),
           const SizedBox(height: 8),
           Row(
@@ -260,7 +407,7 @@ class _EstufaViewState extends State<EstufaView> {
                 style: TextStyle(fontWeight: FontWeight.w600),
               ),
               Text(
-                '${_anguloJanela.round()}°',
+                '${e.anguloJanela}°',
                 style: const TextStyle(
                   color: _verdePrincipal,
                   fontWeight: FontWeight.bold,
@@ -270,14 +417,12 @@ class _EstufaViewState extends State<EstufaView> {
             ],
           ),
           Slider(
-            value: _anguloJanela,
+            value: e.anguloJanela.toDouble(),
             min: 0,
             max: 180,
             divisions: 180,
             activeColor: _verdePrincipal,
-            onChanged: _modoManual
-                ? (val) => setState(() => _anguloJanela = val)
-                : null,
+            onChanged: manual ? vm.alterarAnguloJanela : null,
           ),
           const Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -292,7 +437,7 @@ class _EstufaViewState extends State<EstufaView> {
     );
   }
 
-  Widget _buildSecaoFuncoesEspeciais() {
+  Widget _buildSecaoFuncoesEspeciais(EstufaViewModel vm, EstufaModel e) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -304,38 +449,44 @@ class _EstufaViewState extends State<EstufaView> {
         _TileFuncaoEspecial(
           titulo: 'Irrigação Rápida',
           subtitulo: 'Pulso de água',
-          ativo: _irrigacaoRapida,
+          ativo: e.irrigacaoRapida,
           icon: Icons.shower_outlined,
-          onTap: () => setState(() => _irrigacaoRapida = !_irrigacaoRapida),
+          onTap: () => vm.toggleIrrigacaoRapida(!e.irrigacaoRapida),
         ),
         _TileFuncaoEspecial(
           titulo: 'Ventilação Máxima',
           subtitulo: 'Resfriamento de emergência',
-          ativo: _ventilacaoMaxima,
+          ativo: e.ventilacaoMaxima,
           icon: Icons.air,
-          onTap: () => setState(() => _ventilacaoMaxima = !_ventilacaoMaxima),
+          onTap: () => vm.toggleVentilacaoMaxima(!e.ventilacaoMaxima),
         ),
         _TileFuncaoEspecial(
           titulo: 'Modo Econômico / Noturno',
           subtitulo: 'Redução de consumo e ruído',
-          ativo: _modoEconomico,
+          ativo: e.modoEconomico,
           icon: Icons.nightlight_round,
-          onTap: () => setState(() => _modoEconomico = !_modoEconomico),
+          onTap: () => vm.toggleModoEconomico(!e.modoEconomico),
         ),
       ],
     );
   }
 
-  Widget _buildCardComandoVoz() {
-    const comandos = [
-      'Ligar bomba',
-      'Desligar bomba',
-      'Ativar ventilação',
-      'Abrir janela',
-      'Modo automático',
-      'Modo manual',
-    ];
+  void _mostrarMensagem(String mensagem) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(mensagem)));
+  }
 
+  Future<void> _falar(EstufaViewModel vm) async {
+    _mostrarMensagem(await vm.ouvirComandoVoz());
+  }
+
+  Future<void> _executarAtalho(EstufaViewModel vm, String texto) async {
+    _mostrarMensagem(await vm.executarTexto(texto));
+  }
+
+  Widget _buildCardComandoVoz(EstufaViewModel vm) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -345,24 +496,26 @@ class _EstufaViewState extends State<EstufaView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               CircleAvatar(
                 backgroundColor: _verdePrincipal,
                 foregroundColor: Colors.white,
-                child: Icon(Icons.mic),
+                child: Icon(vm.ouvindo ? Icons.hearing : Icons.mic),
               ),
-              SizedBox(width: 12),
+              const SizedBox(width: 12),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     'Comando de Voz',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                   ),
                   Text(
-                    'Toque para falar com a Miniestufa',
-                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                    vm.ouvindo
+                        ? 'Ouvindo… fale o comando'
+                        : 'Toque para falar com a Miniestufa',
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                 ],
               ),
@@ -380,28 +533,29 @@ class _EstufaViewState extends State<EstufaView> {
                   borderRadius: BorderRadius.circular(14),
                 ),
               ),
-              onPressed: () {},
+              onPressed: vm.ouvindo ? null : () => _falar(vm),
               icon: const Icon(Icons.graphic_eq),
-              label: const Text('Falar / Ouvir'),
+              label: Text(vm.ouvindo ? 'Ouvindo…' : 'Falar / Ouvir'),
             ),
           ),
           const SizedBox(height: 12),
           const Text(
-            'Comandos rápidos:',
+            'Comandos rápidos (toque para enviar):',
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: comandos
+            children: InterpretadorComandoVoz.exemplos
                 .map(
-                  (cmd) => Chip(
-                label: Text(cmd, style: const TextStyle(fontSize: 12)),
-                backgroundColor: Colors.white,
-                side: BorderSide.none,
-              ),
-            )
+                  (cmd) => ActionChip(
+                    label: Text(cmd, style: const TextStyle(fontSize: 12)),
+                    backgroundColor: Colors.white,
+                    side: BorderSide.none,
+                    onPressed: () => _executarAtalho(vm, cmd),
+                  ),
+                )
                 .toList(),
           ),
         ],
@@ -465,13 +619,13 @@ class _BotaoModo extends StatelessWidget {
 class _CardSensor extends StatelessWidget {
   final String titulo;
   final String valor;
-  final String badge;
+  final String? badge;
   final IconData icon;
 
   const _CardSensor({
     required this.titulo,
     required this.valor,
-    required this.badge,
+    this.badge,
     required this.icon,
   });
 
@@ -499,6 +653,7 @@ class _CardSensor extends StatelessWidget {
                 foregroundColor: verdePrincipal,
                 child: Icon(icon, size: 18),
               ),
+              if (badge != null)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
@@ -506,7 +661,7 @@ class _CardSensor extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  badge,
+                  badge!,
                   style: const TextStyle(
                     fontSize: 11,
                     color: verdePrincipal,
