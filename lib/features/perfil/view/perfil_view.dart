@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../model/perfil_cultivo_model.dart';
+import '../viewmodel/perfil_viewmodel.dart';
 
 import '../model/perfil_cultivo_model.dart';
 import '../viewmodel/perfil_viewmodel.dart';
@@ -45,6 +48,10 @@ class _PerfilViewState extends State<PerfilView> {
 
   @override
   Widget build(BuildContext context) {
+    final vm = context.watch<PerfilViewModel>();
+    final remoto = vm.perfil;
+    if (!_inicializado && remoto != null) _carregarDoRemoto(remoto);
+
     return Scaffold(
       backgroundColor: _surface,
       appBar: AppBar(
@@ -125,7 +132,7 @@ class _PerfilViewState extends State<PerfilView> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(
-            color: _secondaryContainer,
+            color: automatico ? _secondaryContainer : _surfaceLow,
             borderRadius: BorderRadius.circular(999),
           ),
           child: Row(

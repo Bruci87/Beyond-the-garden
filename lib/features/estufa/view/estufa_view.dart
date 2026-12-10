@@ -1,4 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../model/estufa_model.dart';
+import '../viewmodel/comando_voz.dart';
+import '../viewmodel/estufa_viewmodel.dart';
 
 import '../model/estufa_model.dart';
 import '../viewmodel/estufa_viewmodel.dart';
@@ -43,6 +48,9 @@ class _EstufaViewState extends State<EstufaView> {
 
   @override
   Widget build(BuildContext context) {
+    final vm = context.watch<EstufaViewModel>();
+    final estufa = vm.estufa;
+
     return Scaffold(
       backgroundColor: _fundoTela,
       appBar: AppBar(
@@ -529,6 +537,15 @@ class _EstufaViewState extends State<EstufaView> {
       'Modo manual',
     ];
 
+  Future<void> _falar(EstufaViewModel vm) async {
+    _mostrarMensagem(await vm.ouvirComandoVoz());
+  }
+
+  Future<void> _executarAtalho(EstufaViewModel vm, String texto) async {
+    _mostrarMensagem(await vm.executarTexto(texto));
+  }
+
+  Widget _buildCardComandoVoz(EstufaViewModel vm) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -538,24 +555,26 @@ class _EstufaViewState extends State<EstufaView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               CircleAvatar(
                 backgroundColor: _verdePrincipal,
                 foregroundColor: Colors.white,
-                child: Icon(Icons.mic),
+                child: Icon(vm.ouvindo ? Icons.hearing : Icons.mic),
               ),
-              SizedBox(width: 12),
+              const SizedBox(width: 12),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     'Comando de Voz',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                   ),
                   Text(
-                    'Toque para falar com a Miniestufa',
-                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                    vm.ouvindo
+                        ? 'Ouvindo… fale o comando'
+                        : 'Toque para falar com a Miniestufa',
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                 ],
               ),
@@ -591,14 +610,14 @@ class _EstufaViewState extends State<EstufaView> {
           ],
           const SizedBox(height: 12),
           const Text(
-            'Comandos rápidos:',
+            'Comandos rápidos (toque para enviar):',
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: comandos
+            children: InterpretadorComandoVoz.exemplos
                 .map(
                   (cmd) => ActionChip(
                     label: Text(cmd, style: const TextStyle(fontSize: 12)),
@@ -717,14 +736,14 @@ class _BotaoModo extends StatelessWidget {
 class _CardSensor extends StatelessWidget {
   final String titulo;
   final String valor;
-  final String badge;
+  final String? badge;
   final IconData icon;
   final bool alerta;
 
   const _CardSensor({
     required this.titulo,
     required this.valor,
-    required this.badge,
+    this.badge,
     required this.icon,
     this.alerta = false,
   });
@@ -755,6 +774,7 @@ class _CardSensor extends StatelessWidget {
                 foregroundColor: verdePrincipal,
                 child: Icon(icon, size: 18),
               ),
+              if (badge != null)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(

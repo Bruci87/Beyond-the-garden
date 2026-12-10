@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:beyondtgarden/core/config/supabase_config.dart';
 import 'package:beyondtgarden/features/estufa/view/estufa_view.dart';
 import 'package:beyondtgarden/features/perfil/view/perfil_view.dart';
+import 'package:beyondtgarden/features/perfil/viewmodel/perfil_viewmodel.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
