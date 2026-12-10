@@ -8,6 +8,7 @@ import 'package:beyondtgarden/core/services/voice_command_parser.dart';
 import 'package:beyondtgarden/core/services/voice_service.dart';
 import '../data/estufa_repository.dart';
 import '../model/estufa_model.dart';
+import 'comando_voz.dart';
 
 class EstufaViewModel extends ChangeNotifier {
   /// Sem leitura nova do ESP32 por mais que isso => considerado offline.
@@ -21,6 +22,9 @@ class EstufaViewModel extends ChangeNotifier {
   StreamSubscription<bool>? _connectivitySub;
   Timer? _retryTimer;
   Timer? _relogio;
+
+  Timer? _anguloDebounce;
+  int? _anguloLocal; // valor do slider ainda não confirmado pelo Supabase
 
   EstufaModel? _estufa;
   bool _isLoading = true;
@@ -126,7 +130,24 @@ class EstufaViewModel extends ChangeNotifier {
       _estufa = anterior.aplicar(alteracoes);
       notifyListeners();
     }
+    try {
+      await enviar();
+    } catch (e) {
+      _estufa = atual;
+      _errorMessage = 'Falha ao enviar comando: $e';
+      notifyListeners();
+    }
+  }
 
+  // ---------------------------------------------------------------------------
+  // Voz
+  // ---------------------------------------------------------------------------
+
+  /// Escuta o microfone, interpreta e executa. Retorna a mensagem para mostrar ao usuário.
+  Future<String> ouvirComandoVoz() async {
+    if (_ouvindo) return 'Já estou ouvindo…';
+    _ouvindo = true;
+    notifyListeners();
     try {
       await _repository.atualizar(alteracoes);
     } catch (e) {
