@@ -1,42 +1,48 @@
-import 'package:beyondtgarden/core/services/firestore_service.dart';
+import 'package:beyondtgarden/core/constants/db_keys.dart';
+import 'package:beyondtgarden/core/database/supabase_service.dart';
 import '../model/estufa_model.dart';
 
 class EstufaRepository {
-  final FirestoreService _firestoreService;
-  final String collection;
-  final String docId;
+  final SupabaseService _service;
+  final String table;
+  final String estufaId;
 
   EstufaRepository({
-    FirestoreService? firestoreService,
-    this.collection = 'estufas',
-    this.docId = 'default',
-  }) : _firestoreService = firestoreService ?? FirestoreService();
+    SupabaseService? service,
+    this.table = DbKeys.tabelaEstufa,
+    this.estufaId = DbKeys.estufaId,
+  }) : _service = service ?? SupabaseService();
 
   Stream<EstufaModel?> watchEstufa() {
-    return _firestoreService.streamDocument(collection, docId).map((data) {
-      if (data == null) return null;
-      return EstufaModel.fromMap(data);
-    });
+    return _service.streamRow(table, estufaId).map(
+          (data) => data == null ? null : EstufaModel.fromMap(data),
+        );
   }
 
   Future<EstufaModel?> getEstufa() async {
-    final data = await _firestoreService.getDocument(collection, docId);
-    if (data == null) return null;
-    return EstufaModel.fromMap(data);
+    final data = await _service.getRow(table, estufaId);
+    return data == null ? null : EstufaModel.fromMap(data);
   }
 
-  Future<void> atualizarAtuadores({
-    bool? irrigacaoAtiva,
-    bool? ventilacaoAtiva,
-    bool? luzAtiva,
-  }) async {
-    final payload = <String, dynamic>{
-      if (irrigacaoAtiva != null) 'irrigacao_ativa': irrigacaoAtiva,
-      if (ventilacaoAtiva != null) 'ventilacao_ativa': ventilacaoAtiva,
-      if (luzAtiva != null) 'luz_ativa': luzAtiva,
-    };
-    if (payload.isEmpty) return;
+  /// Grava alterações parciais. As chaves devem ser colunas de [DbKeys].
+  Future<void> atualizar(Map<String, dynamic> alteracoes) {
+    return _service.updateRow(table, estufaId, alteracoes);
+  }
 
-    await _firestoreService.updateDocument(collection, docId, payload);
+  Future<void> definirModo(ModoOperacao modo) =>
+      atualizar({DbKeys.modoOperacao: modo.dbValue});
+
+  /// Salva o perfil de cultivo e coloca a estufa em modo automático.
+  Future<void> salvarPerfil({
+    required String nomePerfil,
+    required int limiteUmidadeSoloMin,
+    required int limiteTemperaturaMax,
+  }) {
+    return atualizar({
+      DbKeys.perfilAtivo: nomePerfil,
+      DbKeys.limiteUmidadeSoloMin: limiteUmidadeSoloMin,
+      DbKeys.limiteTemperaturaMax: limiteTemperaturaMax,
+      DbKeys.modoOperacao: ModoOperacao.automatico.dbValue,
+    });
   }
 }

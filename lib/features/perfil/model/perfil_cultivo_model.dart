@@ -1,60 +1,76 @@
-class PerfilCultivoModel {
-  final String nomeCultivo;
-  final double temperaturaIdeal;
-  final double umidadeArIdeal;
-  final double umidadeSoloIdeal;
-  final double luminosidadeIdeal;
-  final bool modoAutomatico;
+import 'package:flutter/material.dart';
 
-  const PerfilCultivoModel({
-    required this.nomeCultivo,
-    required this.temperaturaIdeal,
-    required this.umidadeArIdeal,
-    required this.umidadeSoloIdeal,
-    required this.luminosidadeIdeal,
-    required this.modoAutomatico,
+/// Preset de perfil de cultivo. Os presets ficam no app; no banco são
+/// gravados apenas o nome (`perfil_ativo`) e os dois limites da automação.
+class PerfilCultivoPreset {
+  static const String idPersonalizado = 'personalizado';
+
+  final String id;
+  final String nome;
+  final IconData icon;
+  final int umidadeSoloMin;
+  final int temperaturaMax;
+
+  const PerfilCultivoPreset({
+    required this.id,
+    required this.nome,
+    required this.icon,
+    required this.umidadeSoloMin,
+    required this.temperaturaMax,
   });
 
-  factory PerfilCultivoModel.fromMap(Map<String, dynamic> map) {
-    return PerfilCultivoModel(
-      nomeCultivo: map['nome_cultivo'] as String? ?? 'Cultivo Padrão',
-      temperaturaIdeal:
-      (map['temperatura_ideal'] as num?)?.toDouble() ?? 25.0,
-      umidadeArIdeal: (map['umidade_ar_ideal'] as num?)?.toDouble() ?? 65.0,
-      umidadeSoloIdeal:
-      (map['umidade_solo_ideal'] as num?)?.toDouble() ?? 55.0,
-      luminosidadeIdeal:
-      (map['luminosidade_ideal'] as num?)?.toDouble() ?? 700.0,
-      modoAutomatico: map['modo_automatico'] as bool? ?? true,
+  bool get isPersonalizado => id == idPersonalizado;
+
+  String get resumo => 'Solo ≥ $umidadeSoloMin% • Temp ≤ $temperaturaMax°C';
+
+  PerfilCultivoPreset copyWith({int? umidadeSoloMin, int? temperaturaMax}) {
+    return PerfilCultivoPreset(
+      id: id,
+      nome: nome,
+      icon: icon,
+      umidadeSoloMin: umidadeSoloMin ?? this.umidadeSoloMin,
+      temperaturaMax: temperaturaMax ?? this.temperaturaMax,
     );
   }
 
-  Map<String, dynamic> toMap() {
-    return {
-      'nome_cultivo': nomeCultivo,
-      'temperatura_ideal': temperaturaIdeal,
-      'umidade_ar_ideal': umidadeArIdeal,
-      'umidade_solo_ideal': umidadeSoloIdeal,
-      'luminosidade_ideal': luminosidadeIdeal,
-      'modo_automatico': modoAutomatico,
-    };
-  }
+  static const List<PerfilCultivoPreset> padroes = [
+    PerfilCultivoPreset(
+      id: 'hortalicas',
+      nome: 'Hortaliças',
+      icon: Icons.eco,
+      umidadeSoloMin: 55,
+      temperaturaMax: 26,
+    ),
+    PerfilCultivoPreset(
+      id: 'suculentas',
+      nome: 'Suculentas',
+      icon: Icons.wb_sunny,
+      umidadeSoloMin: 25,
+      temperaturaMax: 32,
+    ),
+    PerfilCultivoPreset(
+      id: 'mudas',
+      nome: 'Mudas',
+      icon: Icons.spa,
+      umidadeSoloMin: 70,
+      temperaturaMax: 24,
+    ),
+    PerfilCultivoPreset(
+      id: idPersonalizado,
+      nome: 'Personalizado',
+      icon: Icons.tune,
+      umidadeSoloMin: 50,
+      temperaturaMax: 27,
+    ),
+  ];
+}
 
-  PerfilCultivoModel copyWith({
-    String? nomeCultivo,
-    double? temperaturaIdeal,
-    double? umidadeArIdeal,
-    double? umidadeSoloIdeal,
-    double? luminosidadeIdeal,
-    bool? modoAutomatico,
-  }) {
-    return PerfilCultivoModel(
-      nomeCultivo: nomeCultivo ?? this.nomeCultivo,
-      temperaturaIdeal: temperaturaIdeal ?? this.temperaturaIdeal,
-      umidadeArIdeal: umidadeArIdeal ?? this.umidadeArIdeal,
-      umidadeSoloIdeal: umidadeSoloIdeal ?? this.umidadeSoloIdeal,
-      luminosidadeIdeal: luminosidadeIdeal ?? this.luminosidadeIdeal,
-      modoAutomatico: modoAutomatico ?? this.modoAutomatico,
-    );
-  }
+/// Faixas aceitas pelos sliders da tela de perfil.
+class LimitesAutomacao {
+  LimitesAutomacao._();
+
+  static const double umidadeSoloMin = 15;
+  static const double umidadeSoloMax = 85;
+  static const double temperaturaMin = 18;
+  static const double temperaturaMax = 38;
 }

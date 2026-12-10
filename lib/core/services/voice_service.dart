@@ -32,10 +32,10 @@ class VoiceService {
     String? recognizedText;
 
     await _speech.listen(
-      localeId: 'pt_BR',
-      listenFor: listenFor,
-      pauseFor: pauseFor,
       listenOptions: SpeechListenOptions(
+        localeId: 'pt_BR',
+        listenFor: listenFor,
+        pauseFor: pauseFor,
         cancelOnError: true,
         partialResults: false,
       ),

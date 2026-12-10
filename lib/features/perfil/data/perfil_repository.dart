@@ -1,39 +1,25 @@
-import 'package:beyondtgarden/core/services/firestore_service.dart';
-import '../model/perfil_cultivo_model.dart';
+import 'package:beyondtgarden/features/estufa/data/estufa_repository.dart';
+import 'package:beyondtgarden/features/estufa/model/estufa_model.dart';
 
+/// O perfil de cultivo vive na própria linha da tabela `estufa`
+/// (`perfil_ativo`, `limite_umidade_solo_min`, `limite_temperatura_max`).
 class PerfilRepository {
-  final FirestoreService _firestoreService;
-  final String collection;
-  final String docId;
+  final EstufaRepository _estufaRepository;
 
-  PerfilRepository({
-    FirestoreService? firestoreService,
-    this.collection = 'perfis_cultivo',
-    this.docId = 'default',
-  }) : _firestoreService = firestoreService ?? FirestoreService();
+  PerfilRepository({EstufaRepository? estufaRepository})
+      : _estufaRepository = estufaRepository ?? EstufaRepository();
 
-  Stream<PerfilCultivoModel?> watchPerfilCultivo() {
-    return _firestoreService.streamDocument(collection, docId).map((data) {
-      if (data == null) return null;
-      return PerfilCultivoModel.fromMap(Map<String, dynamic>.from(data));
-    });
-  }
+  Stream<EstufaModel?> watchEstufa() => _estufaRepository.watchEstufa();
 
-  Future<PerfilCultivoModel?> getPerfilCultivo() async {
-    final data = await _firestoreService.getDocument(collection, docId);
-    if (data == null) return null;
-    return PerfilCultivoModel.fromMap(Map<String, dynamic>.from(data));
-  }
-
-  Future<void> salvarPerfilCultivo(PerfilCultivoModel perfil) async {
-    await _firestoreService.updateDocument(collection, docId, perfil.toMap());
-  }
-
-  Future<void> atualizarModoAutomatico(bool ativo) async {
-    await _firestoreService.updateDocument(
-      collection,
-      docId,
-      {'modo_automatico': ativo},
+  Future<void> salvarPerfilEAtivarAutomatico({
+    required String nomePerfil,
+    required int limiteUmidadeSoloMin,
+    required int limiteTemperaturaMax,
+  }) {
+    return _estufaRepository.salvarPerfil(
+      nomePerfil: nomePerfil,
+      limiteUmidadeSoloMin: limiteUmidadeSoloMin,
+      limiteTemperaturaMax: limiteTemperaturaMax,
     );
   }
 }

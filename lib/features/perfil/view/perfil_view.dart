@@ -1,25 +1,13 @@
 import 'package:flutter/material.dart';
 
-class PerfilCultivoPreset {
-  final String id;
-  final String nome;
-  final IconData icon;
-  int umidadeSoloMin;
-  int temperaturaMax;
-
-  PerfilCultivoPreset({
-    required this.id,
-    required this.nome,
-    required this.icon,
-    required this.umidadeSoloMin,
-    required this.temperaturaMax,
-  });
-
-  String get resumo => 'Solo ≥ $umidadeSoloMin% • Temp ≤ $temperaturaMax°C';
-}
+import '../model/perfil_cultivo_model.dart';
+import '../viewmodel/perfil_viewmodel.dart';
 
 class PerfilView extends StatefulWidget {
-  const PerfilView({super.key});
+  /// Permite injetar um ViewModel (útil em testes).
+  final PerfilViewModel? viewModel;
+
+  const PerfilView({super.key, this.viewModel});
 
   @override
   State<PerfilView> createState() => _PerfilViewState();
@@ -39,95 +27,20 @@ class _PerfilViewState extends State<PerfilView> {
   static const Color _onSurface = Color(0xFF141B2B);
   static const Color _onSurfaceVariant = Color(0xFF3C4A42);
 
-  final List<PerfilCultivoPreset> _perfis = [
-    PerfilCultivoPreset(
-      id: 'hortalicas',
-      nome: 'Hortaliças',
-      icon: Icons.eco,
-      umidadeSoloMin: 55,
-      temperaturaMax: 26,
-    ),
-    PerfilCultivoPreset(
-      id: 'suculentas',
-      nome: 'Suculentas',
-      icon: Icons.wb_sunny,
-      umidadeSoloMin: 25,
-      temperaturaMax: 32,
-    ),
-    PerfilCultivoPreset(
-      id: 'mudas',
-      nome: 'Mudas',
-      icon: Icons.spa,
-      umidadeSoloMin: 70,
-      temperaturaMax: 24,
-    ),
-    PerfilCultivoPreset(
-      id: 'personalizado',
-      nome: 'Personalizado',
-      icon: Icons.tune,
-      umidadeSoloMin: 50,
-      temperaturaMax: 27,
-    ),
-  ];
+  late final PerfilViewModel _vm;
+  late final bool _ownsViewModel;
 
-  String _perfilSelecionadoId = 'hortalicas';
-  double _limiteUmidadeSoloMin = 55;
-  double _limiteTemperaturaMax = 26;
-  bool _sincronizado = true;
-  bool _salvando = false;
-  bool _ativadoSucesso = false;
-
-  void _selecionarPerfil(PerfilCultivoPreset perfil) {
-    setState(() {
-      _perfilSelecionadoId = perfil.id;
-      _limiteUmidadeSoloMin = perfil.umidadeSoloMin.toDouble();
-      _limiteTemperaturaMax = perfil.temperaturaMax.toDouble();
-      _sincronizado = false;
-      _ativadoSucesso = false;
-    });
+  @override
+  void initState() {
+    super.initState();
+    _ownsViewModel = widget.viewModel == null;
+    _vm = widget.viewModel ?? PerfilViewModel();
   }
 
-  void _atualizarPersonalizado({double? umidade, double? temperatura}) {
-    setState(() {
-      if (umidade != null) {
-        _limiteUmidadeSoloMin = umidade;
-      }
-      if (temperatura != null) {
-        _limiteTemperaturaMax = temperatura;
-      }
-
-      _perfilSelecionadoId = 'personalizado';
-      final custom = _perfis.firstWhere((p) => p.id == 'personalizado');
-      custom.umidadeSoloMin = _limiteUmidadeSoloMin.round();
-      custom.temperaturaMax = _limiteTemperaturaMax.round();
-
-      _sincronizado = false;
-      _ativadoSucesso = false;
-    });
-  }
-
-  Future<void> _salvarEAtivarAutomatico() async {
-    if (_salvando) return;
-    setState(() {
-      _salvando = true;
-      _ativadoSucesso = false;
-    });
-
-    await Future.delayed(const Duration(milliseconds: 450));
-    if (!mounted) return;
-
-    setState(() {
-      _salvando = false;
-      _sincronizado = true;
-      _ativadoSucesso = true;
-    });
-
-    await Future.delayed(const Duration(milliseconds: 1800));
-    if (!mounted) return;
-
-    setState(() {
-      _ativadoSucesso = false;
-    });
+  @override
+  void dispose() {
+    if (_ownsViewModel) _vm.dispose();
+    super.dispose();
   }
 
   @override
@@ -147,24 +60,65 @@ class _PerfilViewState extends State<PerfilView> {
           ),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+      body: ListenableBuilder(
+        listenable: _vm,
+        builder: (context, _) {
+          if (_vm.isLoading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+            children: [
+              if (_vm.errorMessage != null) ...[
+                _buildErro(_vm.errorMessage!),
+                const SizedBox(height: 12),
+              ],
+              _buildHeaderStatus(),
+              const SizedBox(height: 18),
+              _buildSecaoPerfis(),
+              const SizedBox(height: 20),
+              _buildSecaoLimites(),
+              const SizedBox(height: 20),
+              _buildResumoAutomatico(),
+              const SizedBox(height: 20),
+              _buildBotaoSalvar(),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildErro(String mensagem) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFDECEC),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
         children: [
-          _buildHeaderStatus(),
-          const SizedBox(height: 18),
-          _buildSecaoPerfis(),
-          const SizedBox(height: 20),
-          _buildSecaoLimites(),
-          const SizedBox(height: 20),
-          _buildResumoAutomatico(),
-          const SizedBox(height: 20),
-          _buildBotaoSalvar(),
+          const Icon(Icons.error_outline, color: Color(0xFFB3261E), size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              mensagem,
+              style: const TextStyle(color: Color(0xFFB3261E), fontSize: 13),
+            ),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.close, color: Color(0xFFB3261E), size: 18),
+            onPressed: _vm.limparErro,
+          ),
         ],
       ),
     );
   }
 
   Widget _buildHeaderStatus() {
+    final automatico = _vm.modoAutomaticoAtivo;
+    final sincronizado = _vm.sincronizado;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -174,14 +128,18 @@ class _PerfilViewState extends State<PerfilView> {
             color: _secondaryContainer,
             borderRadius: BorderRadius.circular(999),
           ),
-          child: const Row(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.circle, size: 8, color: _primary),
-              SizedBox(width: 6),
+              Icon(
+                Icons.circle,
+                size: 8,
+                color: automatico ? _primary : _onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
               Text(
-                'Modo Automático',
-                style: TextStyle(
+                automatico ? 'Modo Automático' : 'Modo Manual',
+                style: const TextStyle(
                   color: _onSecondaryContainer,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
@@ -200,13 +158,13 @@ class _PerfilViewState extends State<PerfilView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                _sincronizado ? Icons.cloud_done : Icons.sync,
+                sincronizado ? Icons.cloud_done : Icons.sync,
                 size: 16,
-                color: _sincronizado ? _primary : _tertiary,
+                color: sincronizado ? _primary : _tertiary,
               ),
               const SizedBox(width: 4),
               Text(
-                _sincronizado ? 'Sincronizado' : 'Alterações pendentes',
+                sincronizado ? 'Sincronizado' : 'Alterações pendentes',
                 style: const TextStyle(
                   color: _onSurfaceVariant,
                   fontSize: 11,
@@ -243,7 +201,7 @@ class _PerfilViewState extends State<PerfilView> {
         ),
         const SizedBox(height: 12),
         GridView.builder(
-          itemCount: _perfis.length,
+          itemCount: _vm.perfis.length,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -253,8 +211,8 @@ class _PerfilViewState extends State<PerfilView> {
             childAspectRatio: 1.15,
           ),
           itemBuilder: (context, index) {
-            final perfil = _perfis[index];
-            final selecionado = perfil.id == _perfilSelecionadoId;
+            final perfil = _vm.perfis[index];
+            final selecionado = perfil.id == _vm.perfilSelecionadoId;
 
             return Material(
               color: selecionado
@@ -262,7 +220,7 @@ class _PerfilViewState extends State<PerfilView> {
                   : _surfaceLowest,
               borderRadius: BorderRadius.circular(16),
               child: InkWell(
-                onTap: () => _selecionarPerfil(perfil),
+                onTap: () => _vm.selecionarPerfil(perfil.id),
                 borderRadius: BorderRadius.circular(16),
                 child: Container(
                   padding: const EdgeInsets.all(14),
@@ -403,7 +361,7 @@ class _PerfilViewState extends State<PerfilView> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '${_limiteUmidadeSoloMin.round()} %',
+                    '${_vm.limiteUmidadeSoloMin.round()} %',
                     style: const TextStyle(
                       color: _primary,
                       fontSize: 20,
@@ -413,13 +371,13 @@ class _PerfilViewState extends State<PerfilView> {
                 ],
               ),
               Slider(
-                value: _limiteUmidadeSoloMin,
-                min: 15,
-                max: 85,
+                value: _vm.limiteUmidadeSoloMin,
+                min: LimitesAutomacao.umidadeSoloMin,
+                max: LimitesAutomacao.umidadeSoloMax,
                 divisions: 70,
                 activeColor: _primary,
                 inactiveColor: _surfaceHigh,
-                onChanged: (val) => _atualizarPersonalizado(umidade: val),
+                onChanged: (val) => _vm.ajustarLimites(umidade: val),
               ),
               const Text(
                 'Aciona a irrigação quando a umidade do solo ficar abaixo deste valor.',
@@ -473,7 +431,7 @@ class _PerfilViewState extends State<PerfilView> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '${_limiteTemperaturaMax.round()} °C',
+                    '${_vm.limiteTemperaturaMax.round()} °C',
                     style: const TextStyle(
                       color: _primary,
                       fontSize: 20,
@@ -483,13 +441,13 @@ class _PerfilViewState extends State<PerfilView> {
                 ],
               ),
               Slider(
-                value: _limiteTemperaturaMax,
-                min: 18,
-                max: 38,
+                value: _vm.limiteTemperaturaMax,
+                min: LimitesAutomacao.temperaturaMin,
+                max: LimitesAutomacao.temperaturaMax,
                 divisions: 20,
                 activeColor: _primary,
                 inactiveColor: _surfaceHigh,
-                onChanged: (val) => _atualizarPersonalizado(temperatura: val),
+                onChanged: (val) => _vm.ajustarLimites(temperatura: val),
               ),
               const Text(
                 'Aciona o cooler e abre a janela quando a temperatura ultrapassar este valor.',
@@ -546,16 +504,16 @@ class _PerfilViewState extends State<PerfilView> {
   }
 
   Widget _buildBotaoSalvar() {
-    final textoBotao = _salvando
+    final textoBotao = _vm.isSaving
         ? 'Sincronizando...'
-        : _ativadoSucesso
+        : _vm.salvoComSucesso
         ? 'Modo Automático Ativo!'
         : 'Salvar e Ativar Modo Automático';
 
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton.icon(
-        onPressed: _salvarEAtivarAutomatico,
+        onPressed: _vm.isSaving ? null : _vm.salvarEAtivarAutomatico,
         icon: const Icon(Icons.autorenew, size: 20),
         label: Text(
           textoBotao,
