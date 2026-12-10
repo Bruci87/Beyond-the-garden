@@ -1,9 +1,9 @@
-/// Nomes da tabela e colunas no Supabase (ver supabase/schema.sql).
+/// Nomes da tabela e das colunas no Supabase (schema `public`).
 class DbKeys {
   DbKeys._();
 
-  // Tabela e linha da estufa
-  static const String estufaTable = 'estufa';
+  // Tabela e linha principal da estufa
+  static const String tabelaEstufa = 'estufa';
   static const String estufaId = 'miniestufa_01';
   static const String id = 'id';
 
@@ -11,7 +11,7 @@ class DbKeys {
   static const String modoOperacao = 'modo_operacao'; // 'manual' | 'automatico'
   static const String perfilAtivo = 'perfil_ativo';
 
-  // Telemetria (sensores)
+  // Telemetria (sensores) — escrita pelo ESP32
   static const String temperaturaAtual = 'temperatura_atual';
   static const String umidadeArAtual = 'umidade_ar_atual';
   static const String umidadeSoloAtual = 'umidade_solo_atual';
@@ -31,12 +31,9 @@ class DbKeys {
   static const String limiteUmidadeSoloMin = 'limite_umidade_solo_min';
   static const String limiteTemperaturaMax = 'limite_temperatura_max';
 
-  // Alertas
+  // Alertas — escritos pelo ESP32
   static const String alertaReservatorioVazio = 'alerta_reservatorio_vazio';
   static const String falhaSensor = 'falha_sensor';
 
   static const String ultimaAtualizacao = 'ultima_atualizacao';
-
-  static const String modoManual = 'manual';
-  static const String modoAutomatico = 'automatico';
 }

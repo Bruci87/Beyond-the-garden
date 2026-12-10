@@ -1,37 +1,56 @@
 import 'package:beyondtgarden/core/constants/db_keys.dart';
 
+enum ModoOperacao {
+  manual,
+  automatico;
+
+  static ModoOperacao fromDb(Object? value) =>
+      value == 'automatico' ? ModoOperacao.automatico : ModoOperacao.manual;
+
+  /// Valor gravado na coluna `modo_operacao`.
+  String get dbValue => name;
+}
+
+/// Espelho da linha da tabela `estufa` no Supabase.
 class EstufaModel {
-  final String modoOperacao;
-  final String? perfilAtivo;
+  final String id;
+  final ModoOperacao modoOperacao;
+  final String perfilAtivo;
 
-  final double? temperaturaAtual;
-  final double? umidadeArAtual;
-  final double? umidadeSoloAtual;
-  final double? luminosidadeAtual;
+  // Sensores (null = ESP32 ainda não enviou leitura)
+  final double? temperatura;
+  final double? umidadeAr;
+  final double? umidadeSolo;
+  final double? luminosidade;
 
+  // Atuadores
   final bool bomba;
   final bool cooler;
   final int anguloJanela;
 
+  // Funções especiais
   final bool irrigacaoRapida;
   final bool ventilacaoMaxima;
   final bool modoEconomico;
 
+  // Limites da automação
   final double limiteUmidadeSoloMin;
   final double limiteTemperaturaMax;
 
+  // Alertas
   final bool alertaReservatorioVazio;
   final bool falhaSensor;
 
   final DateTime? ultimaAtualizacao;
 
   const EstufaModel({
+    required this.id,
     required this.modoOperacao,
-    this.perfilAtivo,
-    this.temperaturaAtual,
-    this.umidadeArAtual,
-    this.umidadeSoloAtual,
-    this.luminosidadeAtual,
+    required this.perfilAtivo,
+    required this.temperatura,
+    required this.umidadeAr,
+    required this.umidadeSolo,
+    required this.luminosidade,
     required this.bomba,
     required this.cooler,
     required this.anguloJanela,
@@ -42,65 +61,69 @@ class EstufaModel {
     required this.limiteTemperaturaMax,
     required this.alertaReservatorioVazio,
     required this.falhaSensor,
-    this.ultimaAtualizacao,
+    required this.ultimaAtualizacao,
   });
 
-  bool get isManual => modoOperacao == DbKeys.modoManual;
-  bool get isAutomatico => modoOperacao == DbKeys.modoAutomatico;
+  bool get isManual => modoOperacao == ModoOperacao.manual;
 
-  static double? _toDouble(Object? v) => (v as num?)?.toDouble();
+  bool get temLeituras =>
+      temperatura != null ||
+      umidadeAr != null ||
+      umidadeSolo != null ||
+      luminosidade != null;
+
+  static double? _toDouble(Object? v) => v is num ? v.toDouble() : null;
 
   factory EstufaModel.fromMap(Map<String, dynamic> map) {
-    final ts = map[DbKeys.ultimaAtualizacao];
+    final ultima = map[DbKeys.ultimaAtualizacao];
     return EstufaModel(
-      modoOperacao: map[DbKeys.modoOperacao] as String? ?? DbKeys.modoManual,
-      perfilAtivo: map[DbKeys.perfilAtivo] as String?,
-      temperaturaAtual: _toDouble(map[DbKeys.temperaturaAtual]),
-      umidadeArAtual: _toDouble(map[DbKeys.umidadeArAtual]),
-      umidadeSoloAtual: _toDouble(map[DbKeys.umidadeSoloAtual]),
-      luminosidadeAtual: _toDouble(map[DbKeys.luminosidadeAtual]),
+      id: map[DbKeys.id] as String? ?? DbKeys.estufaId,
+      modoOperacao: ModoOperacao.fromDb(map[DbKeys.modoOperacao]),
+      perfilAtivo: map[DbKeys.perfilAtivo] as String? ?? 'Personalizado',
+      temperatura: _toDouble(map[DbKeys.temperaturaAtual]),
+      umidadeAr: _toDouble(map[DbKeys.umidadeArAtual]),
+      umidadeSolo: _toDouble(map[DbKeys.umidadeSoloAtual]),
+      luminosidade: _toDouble(map[DbKeys.luminosidadeAtual]),
       bomba: map[DbKeys.bomba] as bool? ?? false,
       cooler: map[DbKeys.cooler] as bool? ?? false,
-      anguloJanela: (map[DbKeys.anguloJanela] as num?)?.toInt() ?? 0,
+      anguloJanela:
+          ((map[DbKeys.anguloJanela] as num?)?.round() ?? 0).clamp(0, 180),
       irrigacaoRapida: map[DbKeys.irrigacaoRapida] as bool? ?? false,
       ventilacaoMaxima: map[DbKeys.ventilacaoMaxima] as bool? ?? false,
       modoEconomico: map[DbKeys.modoEconomico] as bool? ?? false,
-      limiteUmidadeSoloMin: _toDouble(map[DbKeys.limiteUmidadeSoloMin]) ?? 50,
-      limiteTemperaturaMax: _toDouble(map[DbKeys.limiteTemperaturaMax]) ?? 28,
+      limiteUmidadeSoloMin: _toDouble(map[DbKeys.limiteUmidadeSoloMin]) ?? 55,
+      limiteTemperaturaMax: _toDouble(map[DbKeys.limiteTemperaturaMax]) ?? 26,
       alertaReservatorioVazio:
           map[DbKeys.alertaReservatorioVazio] as bool? ?? false,
       falhaSensor: map[DbKeys.falhaSensor] as bool? ?? false,
-      ultimaAtualizacao: ts is String ? DateTime.tryParse(ts) : null,
+      ultimaAtualizacao: ultima is String ? DateTime.tryParse(ultima) : null,
     );
   }
 
-  EstufaModel copyWith({
-    String? modoOperacao,
-    bool? bomba,
-    bool? cooler,
-    int? anguloJanela,
-    bool? irrigacaoRapida,
-    bool? ventilacaoMaxima,
-    bool? modoEconomico,
-  }) {
-    return EstufaModel(
-      modoOperacao: modoOperacao ?? this.modoOperacao,
-      perfilAtivo: perfilAtivo,
-      temperaturaAtual: temperaturaAtual,
-      umidadeArAtual: umidadeArAtual,
-      umidadeSoloAtual: umidadeSoloAtual,
-      luminosidadeAtual: luminosidadeAtual,
-      bomba: bomba ?? this.bomba,
-      cooler: cooler ?? this.cooler,
-      anguloJanela: anguloJanela ?? this.anguloJanela,
-      irrigacaoRapida: irrigacaoRapida ?? this.irrigacaoRapida,
-      ventilacaoMaxima: ventilacaoMaxima ?? this.ventilacaoMaxima,
-      modoEconomico: modoEconomico ?? this.modoEconomico,
-      limiteUmidadeSoloMin: limiteUmidadeSoloMin,
-      limiteTemperaturaMax: limiteTemperaturaMax,
-      alertaReservatorioVazio: alertaReservatorioVazio,
-      falhaSensor: falhaSensor,
-      ultimaAtualizacao: ultimaAtualizacao,
-    );
+  Map<String, dynamic> toMap() {
+    return {
+      DbKeys.id: id,
+      DbKeys.modoOperacao: modoOperacao.dbValue,
+      DbKeys.perfilAtivo: perfilAtivo,
+      DbKeys.temperaturaAtual: temperatura,
+      DbKeys.umidadeArAtual: umidadeAr,
+      DbKeys.umidadeSoloAtual: umidadeSolo,
+      DbKeys.luminosidadeAtual: luminosidade,
+      DbKeys.bomba: bomba,
+      DbKeys.cooler: cooler,
+      DbKeys.anguloJanela: anguloJanela,
+      DbKeys.irrigacaoRapida: irrigacaoRapida,
+      DbKeys.ventilacaoMaxima: ventilacaoMaxima,
+      DbKeys.modoEconomico: modoEconomico,
+      DbKeys.limiteUmidadeSoloMin: limiteUmidadeSoloMin,
+      DbKeys.limiteTemperaturaMax: limiteTemperaturaMax,
+      DbKeys.alertaReservatorioVazio: alertaReservatorioVazio,
+      DbKeys.falhaSensor: falhaSensor,
+      DbKeys.ultimaAtualizacao: ultimaAtualizacao?.toIso8601String(),
+    };
   }
+
+  /// Aplica alterações parciais (no formato das colunas) sobre este estado.
+  EstufaModel aplicar(Map<String, dynamic> alteracoes) =>
+      EstufaModel.fromMap({...toMap(), ...alteracoes});
 }

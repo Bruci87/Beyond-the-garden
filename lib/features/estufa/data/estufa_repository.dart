@@ -1,46 +1,48 @@
 import 'package:beyondtgarden/core/constants/db_keys.dart';
-import 'package:beyondtgarden/core/services/supabase_service.dart';
+import 'package:beyondtgarden/core/database/supabase_service.dart';
 import '../model/estufa_model.dart';
 
 class EstufaRepository {
   final SupabaseService _service;
+  final String table;
   final String estufaId;
 
   EstufaRepository({
     SupabaseService? service,
+    this.table = DbKeys.tabelaEstufa,
     this.estufaId = DbKeys.estufaId,
   }) : _service = service ?? SupabaseService();
 
   Stream<EstufaModel?> watchEstufa() {
-    return _service.streamRow(DbKeys.estufaTable, estufaId).map(
-          (row) => row == null ? null : EstufaModel.fromMap(row),
+    return _service.streamRow(table, estufaId).map(
+          (data) => data == null ? null : EstufaModel.fromMap(data),
         );
   }
 
   Future<EstufaModel?> getEstufa() async {
-    final row = await _service.getRow(DbKeys.estufaTable, estufaId);
-    return row == null ? null : EstufaModel.fromMap(row);
+    final data = await _service.getRow(table, estufaId);
+    return data == null ? null : EstufaModel.fromMap(data);
   }
 
-  Future<void> definirModoOperacao(String modo) =>
-      _enviar({DbKeys.modoOperacao: modo});
+  /// Grava alterações parciais. As chaves devem ser colunas de [DbKeys].
+  Future<void> atualizar(Map<String, dynamic> alteracoes) {
+    return _service.updateRow(table, estufaId, alteracoes);
+  }
 
-  Future<void> definirBomba(bool ligada) => _enviar({DbKeys.bomba: ligada});
+  Future<void> definirModo(ModoOperacao modo) =>
+      atualizar({DbKeys.modoOperacao: modo.dbValue});
 
-  Future<void> definirCooler(bool ligado) => _enviar({DbKeys.cooler: ligado});
-
-  Future<void> definirAnguloJanela(int angulo) =>
-      _enviar({DbKeys.anguloJanela: angulo.clamp(0, 180)});
-
-  Future<void> definirIrrigacaoRapida(bool ativa) =>
-      _enviar({DbKeys.irrigacaoRapida: ativa});
-
-  Future<void> definirVentilacaoMaxima(bool ativa) =>
-      _enviar({DbKeys.ventilacaoMaxima: ativa});
-
-  Future<void> definirModoEconomico(bool ativo) =>
-      _enviar({DbKeys.modoEconomico: ativo});
-
-  Future<void> _enviar(Map<String, dynamic> data) =>
-      _service.updateRow(DbKeys.estufaTable, estufaId, data);
+  /// Salva o perfil de cultivo e coloca a estufa em modo automático.
+  Future<void> salvarPerfil({
+    required String nomePerfil,
+    required int limiteUmidadeSoloMin,
+    required int limiteTemperaturaMax,
+  }) {
+    return atualizar({
+      DbKeys.perfilAtivo: nomePerfil,
+      DbKeys.limiteUmidadeSoloMin: limiteUmidadeSoloMin,
+      DbKeys.limiteTemperaturaMax: limiteTemperaturaMax,
+      DbKeys.modoOperacao: ModoOperacao.automatico.dbValue,
+    });
+  }
 }

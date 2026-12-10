@@ -1,34 +1,25 @@
-import 'package:beyondtgarden/core/constants/db_keys.dart';
-import 'package:beyondtgarden/core/services/supabase_service.dart';
-import '../model/perfil_cultivo_model.dart';
+import 'package:beyondtgarden/features/estufa/data/estufa_repository.dart';
+import 'package:beyondtgarden/features/estufa/model/estufa_model.dart';
 
+/// O perfil de cultivo vive na própria linha da tabela `estufa`
+/// (`perfil_ativo`, `limite_umidade_solo_min`, `limite_temperatura_max`).
 class PerfilRepository {
-  final SupabaseService _service;
-  final String estufaId;
+  final EstufaRepository _estufaRepository;
 
-  PerfilRepository({
-    SupabaseService? service,
-    this.estufaId = DbKeys.estufaId,
-  }) : _service = service ?? SupabaseService();
+  PerfilRepository({EstufaRepository? estufaRepository})
+      : _estufaRepository = estufaRepository ?? EstufaRepository();
 
-  Stream<PerfilCultivoModel?> watchPerfilCultivo() {
-    return _service.streamRow(DbKeys.estufaTable, estufaId).map(
-          (row) => row == null ? null : PerfilCultivoModel.fromMap(row),
-        );
-  }
+  Stream<EstufaModel?> watchEstufa() => _estufaRepository.watchEstufa();
 
-  Future<PerfilCultivoModel?> getPerfilCultivo() async {
-    final row = await _service.getRow(DbKeys.estufaTable, estufaId);
-    return row == null ? null : PerfilCultivoModel.fromMap(row);
-  }
-
-  Future<void> salvarPerfilCultivo(PerfilCultivoModel perfil) {
-    return _service.updateRow(DbKeys.estufaTable, estufaId, perfil.toMap());
-  }
-
-  Future<void> atualizarModoAutomatico(bool ativo) {
-    return _service.updateRow(DbKeys.estufaTable, estufaId, {
-      DbKeys.modoOperacao: ativo ? DbKeys.modoAutomatico : DbKeys.modoManual,
-    });
+  Future<void> salvarPerfilEAtivarAutomatico({
+    required String nomePerfil,
+    required int limiteUmidadeSoloMin,
+    required int limiteTemperaturaMax,
+  }) {
+    return _estufaRepository.salvarPerfil(
+      nomePerfil: nomePerfil,
+      limiteUmidadeSoloMin: limiteUmidadeSoloMin,
+      limiteTemperaturaMax: limiteTemperaturaMax,
+    );
   }
 }

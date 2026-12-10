@@ -1,9 +1,7 @@
-/// Credenciais do Supabase, passadas na hora de rodar/compilar:
+/// Credenciais do Supabase injetadas em tempo de compilação.
 ///
+/// Rode o app com:
 ///   flutter run --dart-define-from-file=supabase.env.json
-///
-/// onde `supabase.env.json` (fora do git) contém:
-///   {"SUPABASE_URL": "https://xxxx.supabase.co", "SUPABASE_ANON_KEY": "..."}
 class SupabaseConfig {
   SupabaseConfig._();
 
